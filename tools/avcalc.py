@@ -98,9 +98,27 @@ def load_yaml(path):
 # ============================================================
 # 基础换算
 # ============================================================
+# 体积换算进制。
+#   理论体积：1 GB = 1024 MB（本文件默认值，也是硬盘厂商标称以外的通行算法）
+#   腾讯云计费：流量/带宽单位换算用 1000（官方明确 1TB = 1000GB）
+# 跑 `--base=1000` 可切换成账单口径。
+GB_DIV = 1024
+
+
 def gb_of(bitrate_mbps, seconds):
-    """体积(GB) = 码率(Mbps) x 秒 / 8 / 1024"""
-    return bitrate_mbps * seconds / 8.0 / 1024.0
+    """体积(GB) = 码率(Mbps) x 秒 / 8 / 进制"""
+    return bitrate_mbps * seconds / 8.0 / float(GB_DIV)
+
+
+def bw_price(peak_mbps, p):
+    """云直播带宽日到达阶梯单价（元/Mbps/天）。整段套用，不是分段累进。"""
+    if peak_mbps < 500:
+        return p["css_bw_t1"]
+    if peak_mbps < 5000:
+        return p["css_bw_t2"]
+    if peak_mbps < 20000:
+        return p["css_bw_t3"]
+    return p["css_bw_t4"]
 
 
 def money(x):
@@ -175,23 +193,45 @@ def calc_video_conf(s, p):
 # 场景三：直播带货（云直播）
 # ============================================================
 def calc_live_commerce(s, p):
-    hours = s["daily_sessions"] * s["session_min"] * 30 / 60.0
-    traffic_gb = hours * 3600 * s["avg_concurrent"] * gb_of(s["bitrate"], 1)
+    days = s.get("days_active", 30)
+    hours = s["daily_sessions"] * s["session_min"] / 60.0
+    month_hours = hours * days
+    traffic_gb = month_hours * 3600 * s["avg_concurrent"] * gb_of(s["bitrate"], 1)
     traffic_cost = traffic_gb * p["css_traffic"]
-    transcode_min = hours * 60 * s["transcode_streams"]
-    transcode_cost = transcode_min * p["css_transcode"]
+
     peak_mbps = s["avg_concurrent"] * s["bitrate"]
+    up = bw_price(peak_mbps, p)
+    bw_cost = peak_mbps * up * days
+
+    transcode_min = month_hours * 60 * s["transcode_streams"]
+    transcode_cost = transcode_min * p["css_transcode"]
+
+    better = "按带宽" if bw_cost < traffic_cost else "按流量"
+    save = abs(bw_cost - traffic_cost)
     return {
         "场景": s["name"],
         "产品": s["product"],
-        "月直播时长(h)": round(hours, 1),
+        "月直播时长(h)": round(month_hours, 1),
         "峰值带宽(Mbps)": round(peak_mbps, 1),
         "月分发流量(GB)": round(traffic_gb, 1),
-        "月转码时长(min)": round(transcode_min, 1),
+        "流量单价(元/GB)": p["css_traffic"],
         "流量费(元)": money(traffic_cost),
+        "带宽单价(元/Mbps/天)": up,
+        "带宽费(元)": money(bw_cost),
+        "推荐计费方式": "%s（省 %s 元/月）" % (better, round(save, 2)),
+        "月转码时长(min)": round(transcode_min, 1),
         "转码费(元)": money(transcode_cost),
-        "合计(元/月)": money(traffic_cost + transcode_cost),
+        "合计(元/月)": money(min(traffic_cost, bw_cost) + transcode_cost),
     }
+
+
+def break_even(p):
+    """带宽 vs 流量的临界点：1 Mbps 一天跑多少小时时两者成本相等。"""
+    # 设跑 t 秒：流量费 = t/8/进制 * price_gb ；带宽费 = bw_price(1)
+    gb_per_mbps_sec = 1.0 / 8.0 / float(GB_DIV)
+    bw = p["css_bw_t1"]
+    t = bw / (gb_per_mbps_sec * p["css_traffic"])
+    return t / 3600.0
 
 
 CALC = {
@@ -218,7 +258,18 @@ def render(rows):
 
 
 def main():
-    args = [a for a in sys.argv[1:]]
+    global GB_DIV
+    args = list(sys.argv[1:])
+
+    # --base=1000 切换成腾讯云账单口径
+    for a in args:
+        if a.startswith("--base="):
+            try:
+                GB_DIV = int(a.split("=", 1)[1])
+            except ValueError:
+                print("--base 参数必须是整数，例如 --base=1000")
+                sys.exit(1)
+
     profile = load_yaml(PROFILE)
     p = profile["pricing"]
     scenarios = profile["scenarios"]
@@ -241,8 +292,12 @@ def main():
 
     if "--json" in args:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
-    else:
-        render(rows)
+        return
+
+    render(rows)
+    print("  换算进制        : %d（--base=1000 可切到腾讯云账单口径）" % GB_DIV)
+    print("  带宽/流量临界点 : 1 Mbps 单日跑满 %.2f 小时以上，按带宽更便宜；不到就按流量" % break_even(p))
+    print()
 
 
 if __name__ == "__main__":

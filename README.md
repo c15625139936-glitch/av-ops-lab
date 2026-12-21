@@ -145,6 +145,7 @@ av-ops-lab/
 │   └── avcalc.py                # 容量与成本测算器（零依赖）
 ├── docs/
 │   ├── stage1-basics.md         # 阶段一：音视频概述与参数沙盘
+│   ├── billing-models.md        # 带宽费/流量费/转码费怎么算（含临界点 5.56h）
 │   └── cost-guardrails.md       # 免费额度清单与成本护栏（动手前必读）
 ├── acceptance/
 │   ├── README.md                # 验收规则

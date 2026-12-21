@@ -59,6 +59,7 @@ stage1() {
   need_file "av-profile.yaml"
   need_file "tools/avcalc.py"
   need_file "docs/stage1-basics.md"
+  need_file "docs/billing-models.md"
   need_file "docs/cost-guardrails.md"
   need_file "acceptance/README.md"
   need_file "acceptance/stage1-验收.md"
@@ -127,7 +128,26 @@ PY
   v=$(pyval "10000 * (0.016 + 0.032)")
   near "两档转码1万分钟费用(元)" "${v}" "480" "0.5"
 
-  title 5 "文档内容抽查"
+  v=$(pyval "2000 * 0.63 * 30")
+  near "2000Mbps日峰值带宽费30天(元)" "${v}" "37800" "1"
+
+  v=$(pyval "0.65 / (0.26 / 8000) / 3600")
+  near "带宽流量临界点(小时,1000进制)" "${v}" "5.56" "0.02"
+
+  title 5 "计费模型输出"
+  if python3 tools/avcalc.py live_commerce 2>/dev/null | grep -q "推荐计费方式"; then
+    ok "输出含「推荐计费方式」"
+  else
+    bad "输出缺「推荐计费方式」"
+  fi
+
+  if python3 tools/avcalc.py live_commerce --base=1000 2>/dev/null | grep -q "108000"; then
+    ok "1000 进制下月流量为 108000GB"
+  else
+    bad "1000 进制下月流量应等于 108000GB"
+  fi
+
+  title 6 "文档内容抽查"
   if grep -q '```mermaid' "docs/stage1-basics.md" 2>/dev/null; then
     ok "stage1 手册含 mermaid 图"
   else
@@ -143,7 +163,7 @@ PY
     fi
   done
 
-  title 6 "验收单结构"
+  title 7 "验收单结构"
   local grp
   for grp in "A 组" "B 组" "C 组"; do
     if grep -q "${grp}" "acceptance/stage1-验收.md" 2>/dev/null; then
