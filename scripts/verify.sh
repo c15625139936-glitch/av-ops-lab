@@ -6,6 +6,7 @@
 #   bash scripts/verify.sh stage1
 #   bash scripts/verify.sh stage2
 #   bash scripts/verify.sh stage3
+#   bash scripts/verify.sh stage4
 #   bash scripts/verify.sh all
 #
 # 兼容性：必须能在 macOS 自带 bash 3.2.57 下运行。
@@ -306,6 +307,69 @@ stage3() {
 }
 
 # ============================================================
+# 阶段四
+# ============================================================
+stage4() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段四：云直播 CSS 全链路\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "docs/stage4-live.md"
+  need_file "acceptance/stage4-验收.md"
+  need_file "acceptance/stage4-答案.md"
+  need_file "tools/gen_live_url.py"
+  need_file "tools/live-play.html"
+
+  title 2 "手册内容抽查"
+  local kw4
+  for kw4 in "推流域名" "CNAME" "txSecret" "txTime" "GOP" "快直播" "音频转码"; do
+    if grep -q "${kw4}" "docs/stage4-live.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw4}」"
+    else
+      bad "手册缺关键词「${kw4}」"
+    fi
+  done
+
+  title 3 "公式自检"
+  local v4
+
+  v4=$(pyval "20 * 8 * 1000 / 1 / 3600")
+  near "20GB 免费额度@1Mbps 可播小时" "${v4}" "44.4" "0.1"
+
+  v4=$(pyval "20 * 8 * 1000 / 2 / 3600")
+  near "20GB 免费额度@2Mbps 可播小时" "${v4}" "22.2" "0.1"
+
+  v4=$(pyval "1628 / 8 * 300 / 1000")
+  near "5分钟 1628kbps 单观众流量(MB)" "${v4}" "61.05" "0.1"
+
+  v4=$(pyval "1628 / 8 * 300 / 1000 / 1000 * 0.26")
+  near "该流量费用(元)" "${v4}" "0.0159" "0.001"
+
+  v4=$(pyval "1628 / 8 * 1800 / 1000")
+  near "1000观众30分钟流量(GB)" "${v4}" "366.3" "0.5"
+
+  v4=$(pyval "0.016 * 5")
+  near "480P 转码5分钟(元)" "${v4}" "0.08" "0.001"
+
+  v4=$(pyval "0.016 * 120 + 0.0325 * 120")
+  near "480P+720P 转码2小时(元)" "${v4}" "5.82" "0.01"
+
+  v4=$(pyval "1025.64 / (1628 / 8 * 3600 / 1000 * 0.25)")
+  near "流量带宽临界点(小时)" "${v4}" "5.6" "0.1"
+
+  title 4 "验收单结构"
+  local grp4
+  for grp4 in "A 组" "B 组" "C 组"; do
+    if grep -q "${grp4}" "acceptance/stage4-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp4}」"
+    else
+      bad "验收单缺「${grp4}」"
+    fi
+  done
+}
+
+# ============================================================
 # 主流程
 # ============================================================
 TARGET="${1:-stage1}"
@@ -320,13 +384,17 @@ case "${TARGET}" in
   stage3)
     stage3
     ;;
+  stage4)
+    stage4
+    ;;
   all)
     stage1
     stage2
     stage3
+    stage4
     ;;
   *)
-    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|all]\n' "${TARGET}"
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|stage4|all]\n' "${TARGET}"
     exit 1
     ;;
 esac

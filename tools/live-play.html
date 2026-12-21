@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>阶段四 · 云直播播放实验台</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f5f6f8; color: #1a1a1a;
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #888; font-size: 12px; margin-bottom: 16px; }
+  .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px;
+          padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 12px; color: #666; margin-bottom: 6px; }
+  input[type=text] { width: 100%; padding: 10px 12px; border: 1px solid #d6dae0;
+                     border-radius: 6px; font: 13px/1.4 Menlo, Consolas, monospace; }
+  button { padding: 9px 18px; border: 0; border-radius: 6px; background: #3478f6;
+           color: #fff; font-size: 13px; cursor: pointer; margin-right: 8px; }
+  button.gray { background: #eef1f5; color: #333; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 12px; }
+  .stat { flex: 1; min-width: 140px; background: #f7f9fc; border-radius: 8px; padding: 10px 14px; }
+  .stat .k { font-size: 12px; color: #888; }
+  .stat .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #screen { width: 100%; background: #000; border-radius: 8px; display: block; min-height: 320px; }
+  #log { background: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 12px;
+         font: 12px/1.7 Menlo, Consolas, monospace; height: 220px; overflow-y: auto;
+         white-space: pre-wrap; word-break: break-all; }
+  .tip { font-size: 12px; color: #8a8f98; margin-top: 8px; }
+  .warn { color: #d97706; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>阶段四 · 云直播播放实验台</h1>
+  <div class="sub">填一段 HTTP-FLV 播放地址就能播。所有内容在本地跑，不经过任何中间服务器。</div>
+
+  <div class="card">
+    <label>播放地址（HTTP-FLV，形如 http://play.xxx.com/live/livetest.flv?txSecret=...&amp;txTime=...）</label>
+    <input id="url" type="text" placeholder="http://play.yourdomain.com/live/livetest.flv?txSecret=xxx&txTime=XXXX">
+    <div class="row">
+      <button id="btnPlay">开始播放</button>
+      <button id="btnStop" class="gray" disabled>停止</button>
+    </div>
+    <div class="tip">只支持 HTTP-FLV。<span class="warn">HLS（.m3u8）和 WebRTC（webrtc://）请用 Safari 或控制台「测试」播放。</span></div>
+  </div>
+
+  <div class="card">
+    <video id="screen" controls muted playsinline></video>
+    <div class="row">
+      <div class="stat"><div class="k">状态</div><div class="v" id="st">未连接</div></div>
+      <div class="stat"><div class="k">已播时长</div><div class="v" id="dur">00:00</div></div>
+      <div class="stat"><div class="k">缓冲秒数</div><div class="v" id="buf">0.0</div></div>
+      <div class="stat"><div class="k">估算延迟</div><div class="v" id="lat">—</div></div>
+    </div>
+    <div class="tip">「估算延迟」= 缓冲区尾部与播放头的差值，只是量级参考，不含 CDN 与编码延迟。真实延迟请用秒表对比。</div>
+  </div>
+
+  <div class="card">
+    <label>运行日志</label>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/flv.js@1.6.2/dist/flv.min.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var player = null, timer = null, started = 0;
+
+function log(msg, cls) {
+  var el = $('log');
+  var t = new Date().toTimeString().slice(0, 8);
+  var line = document.createElement('div');
+  line.textContent = '[' + t + '] ' + msg;
+  if (cls === 'warn') line.style.color = '#f0b429';
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+function tick() {
+  if (!player) return;
+  var s = Math.floor((Date.now() - started) / 1000);
+  $('dur').textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+
+  try {
+    var b = player.buffered;
+    if (b && b.length > 0) {
+      var tail = b.end(b.length - 1);
+      var head = player.currentTime;
+      $('buf').textContent = (tail - head).toFixed(1);
+      $('lat').textContent = '≈ ' + Math.max(0, tail - head).toFixed(1) + ' s';
+    }
+  } catch (e) { /* 忽略 */ }
+}
+
+function stop() {
+  if (player) {
+    try { player.pause(); player.unload(); player.detachMediaElement(); player.destroy(); } catch (e) {}
+    player = null;
+    log('已停止播放');
+  }
+  if (timer) { clearInterval(timer); timer = null; }
+  $('st').textContent = '已停止';
+  $('btnPlay').disabled = false;
+  $('btnStop').disabled = true;
+}
+
+function play() {
+  var url = $('url').value.trim();
+  if (!url) { log('先填播放地址', 'warn'); return; }
+  if (!/^https?:\/\//.test(url)) {
+    log('播放地址要以 http:// 或 https:// 开头；webrtc:// 请用控制台测试', 'warn'); return;
+  }
+  if (!/\.flv(\?|$)/.test(url)) {
+    log('看起来不是 .flv 地址。HLS 用 Safari 播，本页只处理 HTTP-FLV', 'warn'); return;
+  }
+
+  if (typeof flvjs === 'undefined') {
+    log('flv.js 没加载成功——检查网络能否访问 cdn.jsdelivr.net', 'warn'); return;
+  }
+  if (!flvjs.isSupported()) {
+    log('当前浏览器不支持 MSE（请用 Chrome / Edge）', 'warn'); return;
+  }
+
+  stop();
+  log('开始连接：' + url);
+
+  player = flvjs.createPlayer({
+    type: 'flv',
+    url: url,
+    isLive: true,
+    hasAudio: true,
+    hasVideo: true
+  }, {
+    enableStashBuffer: false,
+    stashInitialSize: 128,
+    lazyLoad: false,
+    autoCleanupSourceBuffer: true
+  });
+
+  player.attachMediaElement($('screen'));
+  player.on(flvjs.Events.ERROR, function (type, detail) {
+    log('错误：' + type + ' / ' + detail + ' —— 常见原因是地址过期（txTime）、鉴权算错、或流已经停了', 'warn');
+    $('st').textContent = '出错';
+  });
+  player.on(flvjs.Events.METADATA_ARRIVED, function () {
+    log('拿到流元信息（说明 CDN 已回源到直播流）');
+  });
+
+  try {
+    player.load();
+    player.play();
+    started = Date.now();
+    $('st').textContent = '播放中';
+    $('btnPlay').disabled = true;
+    $('btnStop').disabled = false;
+    timer = setInterval(tick, 500);
+    log('已发起播放请求');
+  } catch (e) {
+    log('播放失败：' + e.message, 'warn');
+  }
+}
+
+$('btnPlay').addEventListener('click', play);
+$('btnStop').addEventListener('click', stop);
+
+if (typeof flvjs === 'undefined') {
+  log('flv.js 未加载：检查能否访问 cdn.jsdelivr.net', 'warn');
+} else {
+  log('flv.js 就绪，浏览器支持 MSE = ' + flvjs.isSupported());
+}
+</script>
+</body>
+</html>
