@@ -4,6 +4,8 @@
 #
 # 用法：
 #   bash scripts/verify.sh stage1
+#   bash scripts/verify.sh stage2
+#   bash scripts/verify.sh stage3
 #   bash scripts/verify.sh all
 #
 # 兼容性：必须能在 macOS 自带 bash 3.2.57 下运行。
@@ -241,6 +243,69 @@ stage2() {
 }
 
 # ============================================================
+# 阶段三
+# ============================================================
+stage3() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段三：实时音视频 TRTC 全链路\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "docs/stage3-trtc.md"
+  need_file "acceptance/stage3-验收.md"
+  need_file "acceptance/stage3-答案.md"
+  need_file "tools/trtc-room.html"
+  need_file "tools/gen_usersig.py"
+
+  title 2 "手册内容抽查"
+  local kw
+  for kw in "总分辨率" "userSig" "抵扣系数" "云端录制" "混流" "旁路" "300"; do
+    if grep -q "${kw}" "docs/stage3-trtc.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw}」"
+    else
+      bad "手册缺关键词「${kw}」"
+    fi
+  done
+
+  title 3 "公式自检"
+  local v3
+
+  v3=$(pyval "2 * 0.028")
+  near "1v1 720p 每分钟费用(元)" "${v3}" "0.056" "0.0001"
+
+  v3=$(pyval "10000 / (2 * 4)")
+  near "免费包可通话分钟(1v1 720p)" "${v3}" "1250" "1"
+
+  v3=$(pyval "10000 / (2 * 9)")
+  near "免费包可通话分钟(1v1 1080p)" "${v3}" "555.6" "0.2"
+
+  v3=$(pyval "3 * 0.063")
+  near "3人720p 每分钟费用(元)" "${v3}" "0.189" "0.0001"
+
+  v3=$(pyval "2 * 921600")
+  near "3人会议每人总分辨率" "${v3}" "1843200" "1"
+
+  v3=$(pyval "0.189 / 0.056")
+  near "3人 vs 1v1 倍数" "${v3}" "3.375" "0.001"
+
+  v3=$(pyval "4 * 0.112 * 60")
+  near "4人720p 60分钟费用(元)" "${v3}" "26.88" "0.01"
+
+  v3=$(pyval "2 * 0.014")
+  near "1v1 标清每分钟费用(元)" "${v3}" "0.028" "0.0001"
+
+  title 4 "验收单结构"
+  local grp3
+  for grp3 in "A 组" "B 组" "C 组"; do
+    if grep -q "${grp3}" "acceptance/stage3-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp3}」"
+    else
+      bad "验收单缺「${grp3}」"
+    fi
+  done
+}
+
+# ============================================================
 # 主流程
 # ============================================================
 TARGET="${1:-stage1}"
@@ -252,12 +317,16 @@ case "${TARGET}" in
   stage2)
     stage2
     ;;
+  stage3)
+    stage3
+    ;;
   all)
     stage1
     stage2
+    stage3
     ;;
   *)
-    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|all]\n' "${TARGET}"
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|all]\n' "${TARGET}"
     exit 1
     ;;
 esac

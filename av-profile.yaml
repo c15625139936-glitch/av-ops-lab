@@ -38,8 +38,9 @@ pricing:
   trtc_free_minutes: 10000
   # TRTC 超量单价，单位：元/分钟
   trtc_audio: 0.007
+  trtc_sd: 0.014
   trtc_hd: 0.028
-  trtc_fhd: 0.105
+  trtc_fhd: 0.063   # 官方 63 元/千分钟（此前 0.105 为误值）
   # TRTC 免费包抵扣系数：实际1分钟 消耗 多少 免费分钟
   deduct_audio: 1
   deduct_hd: 4

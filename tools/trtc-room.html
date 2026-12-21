@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>av-ops-lab · 阶段三 TRTC 房间实验台</title>
+<script src="https://unpkg.com/trtc-sdk-v5@5.22.0/trtc.js"></script>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: #f5f6f8; color: #1f2329; }
+  header { padding: 14px 20px; background: #fff; border-bottom: 1px solid #e5e6eb; }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  header p { margin: 4px 0 0; font-size: 12px; color: #86909c; }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 14px; padding: 14px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; padding: 14px; }
+  .panel h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #4e5969; }
+  label { display: block; margin-bottom: 9px; font-size: 12px; color: #4e5969; }
+  input, select { width: 100%; margin-top: 3px; padding: 7px 9px; font-size: 13px;
+                  border: 1px solid #d9dbe0; border-radius: 6px; background: #fff; }
+  textarea { width: 100%; margin-top: 3px; padding: 7px 9px; font: 12px/1.5 ui-monospace, Menlo, monospace;
+             border: 1px solid #d9dbe0; border-radius: 6px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button { padding: 7px 14px; font-size: 13px; border: 1px solid #d9dbe0; border-radius: 6px;
+           background: #fff; cursor: pointer; }
+  button:hover { border-color: #1664ff; color: #1664ff; }
+  button.primary { background: #1664ff; border-color: #1664ff; color: #fff; }
+  button.primary:hover { background: #0e51d6; color: #fff; }
+  button.danger { border-color: #f53f3f; color: #f53f3f; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .tile { position: relative; aspect-ratio: 16/9; background: #1d2129; color: #86909c; border-radius: 6px;
+          overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .tile video { width: 100%; height: 100%; object-fit: cover; }
+  .tile .tag { position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: 4px;
+               background: rgba(0,0,0,.55); color: #fff; font-size: 11px; }
+  #log { height: 190px; overflow: auto; margin: 0; padding: 10px; font: 12px/1.6 ui-monospace, Menlo, monospace;
+         background: #1d2129; color: #c9cdd4; border-radius: 6px; white-space: pre-wrap; }
+  #log .ok { color: #23c343; }
+  #log .err { color: #ff7d7d; }
+  #log .warn { color: #ffb400; }
+  .timer { margin-top: 10px; padding: 9px 12px; border-radius: 6px; background: #f2f3f5; font-size: 13px; }
+  .timer b { font: 600 20px/1.2 ui-monospace, Menlo, monospace; color: #1664ff; }
+  .hint { margin-top: 10px; font-size: 12px; color: #86909c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>阶段三 · TRTC 房间实验台</h1>
+  <p>同一个页面开两个标签页 = 两个用户进同一房间 = 一次真实 1v1 通话。所有参数本地填写，不经任何服务器。</p>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>① 进房参数</h2>
+    <label>SDKAppID
+      <input id="sdkAppId" placeholder="1400xxxxxx" autocomplete="off">
+    </label>
+    <label>userId
+      <input id="userId" placeholder="zhuanz_a" autocomplete="off">
+    </label>
+    <label>userSig（由 tools/gen_usersig.py 生成）
+      <textarea id="userSig" rows="3" placeholder="eJyrVgrxCdYrSy1SslI..."></textarea>
+    </label>
+    <label>roomId（数字，两个标签页填同一个）
+      <input id="roomId" placeholder="8888" autocomplete="off">
+    </label>
+    <label>scene
+      <select id="scene">
+        <option value="rtc">rtc · 音视频通话（1v1 / 会议）</option>
+        <option value="live">live · 互动直播（主播 + 观众）</option>
+      </select>
+    </label>
+
+    <div class="row">
+      <button id="btnJoin" class="primary">进房</button>
+      <button id="btnLeave" class="danger" disabled>退房</button>
+    </div>
+
+    <h2 style="margin-top:18px">② 媒体控制</h2>
+    <div class="row">
+      <button id="btnCam" disabled>开摄像头</button>
+      <button id="btnMic" disabled>开麦克风</button>
+    </div>
+
+    <div class="timer">本次在房时长：<b id="clock">00:00</b></div>
+    <div class="hint">
+      计费按「人 × 分钟」，<b>房间里只有你一个人也在计费</b>。<br>
+      退房前记下这个时长，去控制台「数据中心 → 用量统计」对账。
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>画面</h2>
+    <div class="videos">
+      <div class="tile" id="local"><span>本地画面（未开摄像头）</span></div>
+      <div id="remotes" style="display:contents"></div>
+    </div>
+    <h2 style="margin-top:16px">运行日志</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var trtc = null;
+  var joined = false;
+  var startedAt = 0;
+  var tick = null;
+
+  function log(msg, cls) {
+    var pre = $('log');
+    var line = document.createElement('div');
+    if (cls) { line.className = cls; }
+    var t = new Date();
+    var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2), ss = ('0' + t.getSeconds()).slice(-2);
+    line.textContent = '[' + hh + ':' + mm + ':' + ss + '] ' + msg;
+    pre.appendChild(line);
+    pre.scrollTop = pre.scrollHeight;
+  }
+
+  function fmt(sec) {
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
+  }
+
+  function startClock() {
+    startedAt = Date.now();
+    if (tick) { clearInterval(tick); }
+    tick = setInterval(function () {
+      $('clock').textContent = fmt(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+  }
+
+  function stopClock() {
+    if (tick) { clearInterval(tick); tick = null; }
+  }
+
+  function setJoined(state) {
+    joined = state;
+    $('btnJoin').disabled = state;
+    $('btnLeave').disabled = !state;
+    $('btnCam').disabled = !state;
+    $('btnMic').disabled = !state;
+  }
+
+  function addRemoteTile(userId) {
+    var id = 'r-' + userId;
+    if (document.getElementById(id)) { return document.getElementById(id); }
+    var div = document.createElement('div');
+    div.className = 'tile';
+    div.id = id;
+    var span = document.createElement('span');
+    span.textContent = '等待 ' + userId + ' 的画面…';
+    div.appendChild(span);
+    var tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = userId + '（远端）';
+    div.appendChild(tag);
+    $('remotes').appendChild(div);
+    return div;
+  }
+
+  async function join() {
+    if (joined) { return; }
+
+    var sdkAppId = parseInt($('sdkAppId').value.trim(), 10);
+    var userId = $('userId').value.trim();
+    var userSig = $('userSig').value.trim();
+    var roomId = parseInt($('roomId').value.trim(), 10);
+    var scene = $('scene').value;
+
+    if (!sdkAppId || !userId || !userSig || !roomId) {
+      log('四个参数都要填齐：SDKAppID / userId / userSig / roomId', 'err');
+      return;
+    }
+
+    log('检测浏览器能力…');
+    try {
+      var support = await TRTC.isSupported();
+      if (!support || !support.result) {
+        log('当前浏览器不支持 TRTC：' + JSON.stringify(support && support.detail), 'err');
+        return;
+      }
+      log('浏览器能力 OK', 'ok');
+    } catch (e) {
+      log('isSupported 调用失败：' + (e && e.message ? e.message : e), 'err');
+    }
+
+    trtc = TRTC.create();
+
+    trtc.on(TRTC.EVENT.REMOTE_VIDEO_AVAILABLE, async function (event) {
+      log('远端视频可用 · userId=' + event.userId + ' streamType=' + event.streamType);
+      var tile = addRemoteTile(event.userId);
+      try {
+        await trtc.startRemoteVideo({ userId: event.userId, streamType: event.streamType, view: tile });
+        log('已拉取远端画面 · ' + event.userId, 'ok');
+      } catch (err) {
+        log('拉流失败：' + (err && err.message ? err.message : err), 'err');
+      }
+    });
+
+    trtc.on(TRTC.EVENT.REMOTE_VIDEO_UNAVAILABLE, function (event) {
+      log('远端视频停止 · userId=' + event.userId);
+      var el = document.getElementById('r-' + event.userId);
+      if (el) { el.parentNode.removeChild(el); }
+    });
+
+    trtc.on(TRTC.EVENT.REMOTE_USER_ENTER, function (event) {
+      log('有人进房 · userId=' + event.userId);
+    });
+
+    trtc.on(TRTC.EVENT.REMOTE_USER_EXIT, function (event) {
+      log('有人离开 · userId=' + event.userId);
+    });
+
+    trtc.on(TRTC.EVENT.KICKED_OUT, function (event) {
+      log('被踢出房间：' + event.reason, 'err');
+      cleanup();
+    });
+
+    try {
+      await trtc.enterRoom({ sdkAppId: sdkAppId, userId: userId, userSig: userSig, roomId: roomId, scene: scene });
+      log('✅ 进房成功  roomId=' + roomId + '  userId=' + userId + '  scene=' + scene, 'ok');
+      log('现在开始计费（按人×分钟）。换一个标签页，用另一个 userId 进同一个 roomId。', 'warn');
+      setJoined(true);
+      startClock();
+    } catch (err) {
+      var msg = err && err.message ? err.message : String(err);
+      log('❌ 进房失败：' + msg, 'err');
+      if (/signature|usersig|sign/i.test(msg)) {
+        log('→ 很可能是 userSig 不对：确认 SDKAppID 和 SDK 密钥来自同一个应用，且没过期。', 'warn');
+      }
+      trtc = null;
+    }
+  }
+
+  async function startCamera() {
+    if (!trtc || !joined) { return; }
+    var view = $('local');
+    view.innerHTML = '';
+    try {
+      await trtc.startLocalVideo({ view: view });
+      log('摄像头已开启并发布', 'ok');
+    } catch (e) {
+      log('开摄像头失败：' + (e && e.message ? e.message : e) + '（检查系统摄像头权限）', 'err');
+    }
+  }
+
+  async function startMic() {
+    if (!trtc || !joined) { return; }
+    try {
+      await trtc.startLocalAudio();
+      log('麦克风已开启并发布', 'ok');
+    } catch (e) {
+      log('开麦克风失败：' + (e && e.message ? e.message : e) + '（检查系统麦克风权限）', 'err');
+    }
+  }
+
+  function cleanup() {
+    setJoined(false);
+    stopClock();
+    trtc = null;
+    var remotes = $('remotes');
+    while (remotes.firstChild) { remotes.removeChild(remotes.firstChild); }
+  }
+
+  async function leave() {
+    if (!trtc) { cleanup(); return; }
+    var lived = Math.floor((Date.now() - startedAt) / 1000);
+    try {
+      await trtc.exitRoom();
+      log('已退房，本次在房 ' + fmt(lived) + '（计费停止）', 'ok');
+    } catch (e) {
+      log('退房异常：' + (e && e.message ? e.message : e), 'err');
+    }
+    cleanup();
+  }
+
+  $('btnJoin').addEventListener('click', function () { join(); });
+  $('btnLeave').addEventListener('click', function () { leave(); });
+  $('btnCam').addEventListener('click', function () { startCamera(); });
+  $('btnMic').addEventListener('click', function () { startMic(); });
+
+  window.addEventListener('beforeunload', function () {
+    if (trtc) { try { trtc.exitRoom(); } catch (e) { /* 忽略 */ } }
+  });
+
+  log('页面就绪。填好四个参数后点「进房」。');
+  log('如果 SDK 没加载出来（下面这行没出现 TRTC 版本），说明 unpkg 被墙，换 jsdelivr 的地址。');
+  try {
+    if (window.TRTC && TRTC.VERSION) { log('TRTC Web SDK 版本：' + TRTC.VERSION, 'ok'); }
+    else { log('未检测到 TRTC 全局对象，检查 <script> 是否 404', 'err'); }
+  } catch (e) { /* 忽略 */ }
+})();
+</script>
+</body>
+</html>
