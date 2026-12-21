@@ -59,6 +59,7 @@ stage1() {
   need_file "av-profile.yaml"
   need_file "tools/avcalc.py"
   need_file "docs/stage1-basics.md"
+  need_file "docs/cost-guardrails.md"
   need_file "acceptance/README.md"
   need_file "acceptance/stage1-验收.md"
   need_file "acceptance/stage1-答案.md"
