@@ -1,0 +1,89 @@
+# ============================================================
+# av-ops-lab 唯一事实来源
+# 本文件是所有容量测算与报价的基线。改任何数字，先改这里。
+# 修改后必须重跑： python3 tools/avcalc.py
+# ============================================================
+
+meta:
+  project: av-ops-lab
+  desc: 腾讯云音视频工程师认证实战沙盘
+  version: 1
+  currency: CNY
+
+# ------------------------------------------------------------
+# 刊例价（单位见注释）
+# 注意：价格随官网调整，本文件仅用于"测算方法"演练。
+# 正式报价必须去腾讯云官网价格页核对当日价。
+# ------------------------------------------------------------
+pricing:
+  # 云点播 普通转码，单位：元/分钟（按输出时长与规格计费）
+  vod_h264_sd: 0.016
+  vod_h264_hd: 0.032
+  vod_h264_fhd: 0.061
+  vod_h265_fhd: 0.304
+  # 云点播 标准存储，单位：元/GB/月
+  vod_storage: 0.099
+  # 云直播 播放流量，单位：元/GB（中国大陆）
+  css_traffic: 0.26
+  # 云直播 转码，单位：元/分钟
+  css_transcode: 0.03
+  # TRTC 每月免费抵扣分钟数（1年内每月赠送）
+  trtc_free_minutes: 10000
+  # TRTC 超量单价，单位：元/分钟
+  trtc_audio: 0.007
+  trtc_hd: 0.028
+  trtc_fhd: 0.105
+  # TRTC 免费包抵扣系数：实际1分钟 消耗 多少 免费分钟
+  deduct_audio: 1
+  deduct_hd: 4
+  deduct_fhd: 9
+
+# ------------------------------------------------------------
+# 四个真实业务场景
+# 选这四个的理由：分别压中 点播/TRTC/直播 三个 25% 模块，
+# 且覆盖 UGC、教育、电商、企业协作四类典型客户画像。
+# ------------------------------------------------------------
+scenarios:
+
+  # 场景一：短视频 UGC App —— 压中【云点播】25%
+  short_video:
+    name: 短视频 UGC
+    product: 云点播 VOD
+    monthly_uploads: 10000       # 每月上传条数
+    avg_duration_s: 60           # 平均时长（秒）
+    retention_months: 6          # 存储保留月数
+    ladders: [0.8, 2, 4]         # 转出三档码率（Mbps）: 480p/720p/1080p
+    ladder_prices: [0.016, 0.032, 0.061]   # 对应三档的元/分钟
+    monthly_plays: 500000        # 每月播放次数
+    avg_watch_s: 45              # 每次平均观看秒数
+    play_bitrate: 2              # 播放平均档位（Mbps）
+
+  # 场景二：在线教育 1v1 —— 压中【实时音视频】25%
+  online_edu:
+    name: 在线教育 1v1
+    product: 实时音视频 TRTC
+    daily_classes: 200           # 每日课节数
+    duration_min: 60             # 每节课分钟数
+    persons: 2                   # 每节课人数（1v1=2）
+    grade: hd                    # 视频档位: audio / hd / fhd
+    cloud_record: true           # 是否云端录制
+
+  # 场景三：直播带货 —— 压中【云直播】25%
+  live_commerce:
+    name: 直播带货
+    product: 云直播 CSS
+    daily_sessions: 2            # 每日直播场次
+    session_min: 120             # 每场分钟数
+    avg_concurrent: 1000         # 平均并发观众数
+    bitrate: 2                   # 直播码率（Mbps）
+    transcode_streams: 1         # 转码路数
+
+  # 场景四：企业视频会议 —— 压中【实时音视频】25%（多人形态）
+  video_conf:
+    name: 企业视频会议
+    product: 实时音视频 TRTC
+    daily_meetings: 50           # 每日会议场次
+    duration_min: 30             # 每场分钟数
+    persons: 5                   # 平均参会人数
+    grade: hd
+    cloud_record: false

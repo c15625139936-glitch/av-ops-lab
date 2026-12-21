@@ -1,0 +1,14 @@
+# 阶段二起会出现的产物，先挡住
+*_output/
+output/
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+
+# 云密钥绝不入库
+.env
+*secret*
+*credentials*
+*.pem
+*.key

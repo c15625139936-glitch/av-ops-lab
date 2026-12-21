@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# ============================================================
+# av-ops-lab 自动校验脚本
+#
+# 用法：
+#   bash scripts/verify.sh stage1
+#   bash scripts/verify.sh all
+#
+# 兼容性：必须能在 macOS 自带 bash 3.2.57 下运行。
+#   规则一：变量后紧跟中文或全角符号时，一律写 ${var}
+#   规则二：禁用 bash 4+ 语法（关联数组 / mapfile / ${var,,} / &>> / wait -n）
+# ============================================================
+
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "${ROOT}" || exit 1
+
+PASS=0
+FAIL=0
+
+ok()    { printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS + 1)); }
+bad()   { printf '  \033[31m✗\033[0m %s\n' "$1"; FAIL=$((FAIL + 1)); }
+info()  { printf '  \033[36m·\033[0m %s\n' "$1"; }
+title() { printf '\n\033[1m【%s】%s\033[0m\n' "$1" "$2"; }
+
+need_file() {
+  if [ -f "$1" ]; then
+    ok "存在 ${1}"
+  else
+    bad "缺失 ${1}"
+  fi
+}
+
+# near 描述 实际值 期望值 容差
+near() {
+  local desc="$1" a="$2" e="$3" t="$4"
+  if awk -v a="${a}" -v e="${e}" -v t="${t}" 'BEGIN { d = a - e; if (d < 0) d = -d; exit !(d <= t) }'; then
+    ok "${desc}（${a} ≈ ${e}）"
+  else
+    bad "${desc}（实际 ${a}，期望 ${e}）"
+  fi
+}
+
+# pyval <表达式>  —— 用 python3 求值，失败输出空
+pyval() {
+  python3 -c "print(${1})" 2>/dev/null
+}
+
+# ============================================================
+# 阶段一
+# ============================================================
+stage1() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段一：音视频概述与参数沙盘\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "av-profile.yaml"
+  need_file "tools/avcalc.py"
+  need_file "docs/stage1-basics.md"
+  need_file "acceptance/README.md"
+  need_file "acceptance/stage1-验收.md"
+  need_file "acceptance/stage1-答案.md"
+  need_file "acceptance/错题本.md"
+  need_file "README.md"
+
+  title 2 "测算器可执行"
+  if python3 tools/avcalc.py >/dev/null 2>&1; then
+    ok "python3 tools/avcalc.py 正常退出"
+  else
+    bad "python3 tools/avcalc.py 执行失败"
+  fi
+
+  if python3 tools/avcalc.py 2>/dev/null | grep -q "短视频 UGC"; then
+    ok "输出含「短视频 UGC」场景"
+  else
+    bad "输出缺少「短视频 UGC」场景"
+  fi
+
+  if python3 tools/avcalc.py 2>/dev/null | grep -q "企业视频会议"; then
+    ok "输出含「企业视频会议」场景"
+  else
+    bad "输出缺少「企业视频会议」场景"
+  fi
+
+  title 3 "参数自洽性"
+  local n_ladder n_price
+  n_ladder=$(python3 - <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, 'tools')
+import avcalc
+p = avcalc.load_yaml('av-profile.yaml')
+print(len(p['scenarios']['short_video']['ladders']))
+PY
+)
+  n_price=$(python3 - <<'PY' 2>/dev/null
+import sys
+sys.path.insert(0, 'tools')
+import avcalc
+p = avcalc.load_yaml('av-profile.yaml')
+print(len(p['scenarios']['short_video']['ladder_prices']))
+PY
+)
+  info "转码档位数 ${n_ladder} / 单价数 ${n_price}"
+  if [ -n "${n_ladder}" ] && [ "${n_ladder}" = "${n_price}" ]; then
+    ok "码率档位与单价数量一致"
+  else
+    bad "码率档位与单价数量不一致"
+  fi
+
+  title 4 "公式自检"
+  local v
+  v=$(pyval "4 * 3600 / 8 / 1024")
+  near "4Mbps 1小时体积(GB)" "${v}" "1.76" "0.02"
+
+  v=$(pyval "10000 / 9")
+  near "TRTC FHD 免费额度可撑分钟" "${v}" "1111.11" "1.0"
+
+  v=$(pyval "8000 * 2")
+  near "8000并发x2Mbps 带宽(Mbps)" "${v}" "16000" "1"
+
+  v=$(pyval "10000 * (0.016 + 0.032 + 0.061)")
+  near "三档转码1万分钟费用(元)" "${v}" "1090" "0.5"
+
+  v=$(pyval "10000 * (0.016 + 0.032)")
+  near "两档转码1万分钟费用(元)" "${v}" "480" "0.5"
+
+  title 5 "文档内容抽查"
+  if grep -q '```mermaid' "docs/stage1-basics.md" 2>/dev/null; then
+    ok "stage1 手册含 mermaid 图"
+  else
+    bad "stage1 手册缺 mermaid 图"
+  fi
+
+  local kw
+  for kw in "码率" "GOP" "WebRTC" "短边" "人·分钟"; do
+    if grep -q "${kw}" "docs/stage1-basics.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw}」"
+    else
+      bad "手册缺关键词「${kw}」"
+    fi
+  done
+
+  title 6 "验收单结构"
+  local grp
+  for grp in "A 组" "B 组" "C 组"; do
+    if grep -q "${grp}" "acceptance/stage1-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp}」"
+    else
+      bad "验收单缺「${grp}」"
+    fi
+  done
+
+  if grep -q "自评表" "acceptance/stage1-验收.md" 2>/dev/null; then
+    ok "验收单含自评表"
+  else
+    bad "验收单缺自评表"
+  fi
+}
+
+# ============================================================
+# 主流程
+# ============================================================
+TARGET="${1:-stage1}"
+
+case "${TARGET}" in
+  stage1)
+    stage1
+    ;;
+  all)
+    stage1
+    ;;
+  *)
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|all]\n' "${TARGET}"
+    exit 1
+    ;;
+esac
+
+printf '\n──────────────────────────────────────────────────────\n'
+if [ "${FAIL}" -eq 0 ]; then
+  printf '  \033[32m通过：%s 项全绿，阶段校验完成\033[0m\n' "${PASS}"
+  printf '──────────────────────────────────────────────────────\n\n'
+  exit 0
+else
+  printf '  \033[31m未通过：%s 项通过，%s 项失败\033[0m\n' "${PASS}" "${FAIL}"
+  printf '──────────────────────────────────────────────────────\n\n'
+  exit 1
+fi
