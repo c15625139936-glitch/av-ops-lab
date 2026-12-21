@@ -181,6 +181,66 @@ PY
 }
 
 # ============================================================
+# 阶段二
+# ============================================================
+stage2() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段二：云点播 VOD 全链路\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "docs/stage2-vod.md"
+  need_file "acceptance/stage2-验收.md"
+  need_file "acceptance/stage2-答案.md"
+
+  title 2 "手册内容抽查"
+  local kw
+  for kw in "转码模板" "截图" "水印" "审核" "防盗链" "降冷" "SubAppId"; do
+    if grep -q "${kw}" "docs/stage2-vod.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw}」"
+    else
+      bad "手册缺关键词「${kw}」"
+    fi
+  done
+
+  title 3 "公式自检"
+  local v
+  v=$(pyval "1 * (0.016 + 0.032)")
+  near "60秒两档转码费(元)" "${v}" "0.048" "0.001"
+
+  v=$(pyval "2000 * 60 / 8 / 1000")
+  near "720p 60秒输出体积(MB)" "${v}" "15" "0.1"
+
+  v=$(pyval "50 * 15 / 1000 * 0.099")
+  near "50个720p存一月(元)" "${v}" "0.0743" "0.001"
+
+  v=$(pyval "1000 * 30 * 2000 / 8 / 1000 / 1000")
+  near "1000次30秒播放流量(GB)" "${v}" "7.5" "0.01"
+
+  v=$(pyval "1000 * 30 * 2000 / 8 / 1000 / 1000 * 0.26")
+  near "1000次30秒播放流量费(元)" "${v}" "1.95" "0.01"
+
+  v=$(pyval "1 * (0.016 + 0.032 + 0.061)")
+  near "60秒三档转码费(元)" "${v}" "0.109" "0.001"
+
+  v=$(pyval "1000000 * 30 * 2000 / 8 / 1000 / 1000")
+  near "百万播放日流量(GB)" "${v}" "7500" "1"
+
+  v=$(pyval "1000000 * 30 * 2000 / 8 / 1000 / 1000 * 0.25")
+  near "百万播放日流量费(元,2-10TB档)" "${v}" "1875" "1"
+
+  title 4 "验收单结构"
+  local grp
+  for grp in "A 组" "B 组" "C 组"; do
+    if grep -q "${grp}" "acceptance/stage2-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp}」"
+    else
+      bad "验收单缺「${grp}」"
+    fi
+  done
+}
+
+# ============================================================
 # 主流程
 # ============================================================
 TARGET="${1:-stage1}"
@@ -189,11 +249,15 @@ case "${TARGET}" in
   stage1)
     stage1
     ;;
+  stage2)
+    stage2
+    ;;
   all)
     stage1
+    stage2
     ;;
   *)
-    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|all]\n' "${TARGET}"
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|all]\n' "${TARGET}"
     exit 1
     ;;
 esac

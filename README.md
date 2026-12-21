@@ -29,7 +29,7 @@
 | 阶段 | 内容 | 成本 | 状态 |
 |---|---|---|---|
 | 一 | 音视频概述 + 参数沙盘 + 容量测算器 | **0 元** | ✅ 已完成 |
-| 二 | 云点播 VOD 全链路 | **< 0.05 元** | ⬜ 待开始 |
+| 二 | 云点播 VOD 全链路 | **< 0.05 元** | 🔄 教程已就绪，待你实操 |
 | 三 | 实时音视频 TRTC | **0 元**（赠送 10000 分钟） | ⬜ 待开始 |
 | 四 | 云直播 CSS | **< 0.1 元**（赠送 20GB 流量） | ⬜ 待开始 |
 | 五 | 视频处理 + 云创 + 售前方案 | **< 0.7 元** | ⬜ 待开始 |
@@ -99,10 +99,13 @@ python3 tools/avcalc.py short_video
 # 输出 JSON
 python3 tools/avcalc.py --json
 
-# 阶段一自动校验
+# 阶段一自动校验（33 项）
 bash scripts/verify.sh stage1
 
-# 全部阶段
+# 阶段二自动校验（21 项，需先完成阶段二交付物）
+bash scripts/verify.sh stage2
+
+# 全部已交付阶段（54 项）
 bash scripts/verify.sh all
 ```
 
@@ -145,12 +148,15 @@ av-ops-lab/
 │   └── avcalc.py                # 容量与成本测算器（零依赖）
 ├── docs/
 │   ├── stage1-basics.md         # 阶段一：音视频概述与参数沙盘
+│   ├── stage2-vod.md            # 阶段二：云点播 VOD 全链路
 │   ├── billing-models.md        # 带宽费/流量费/转码费怎么算（含临界点 5.56h）
 │   └── cost-guardrails.md       # 免费额度清单与成本护栏（动手前必读）
 ├── acceptance/
 │   ├── README.md                # 验收规则
 │   ├── stage1-验收.md            # 阶段一验收单（留空，你填）
 │   ├── stage1-答案.md            # 阶段一答案（写完再看）
+│   ├── stage2-验收.md            # 阶段二验收单（留空，你填）
+│   ├── stage2-答案.md            # 阶段二答案（写完再看）
 │   └── 错题本.md                 # 错题登记
 ├── scripts/
 │   └── verify.sh                # 自动校验（bash 3.2 兼容）
