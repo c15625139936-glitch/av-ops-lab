@@ -470,6 +470,7 @@ stage6() {
   title 1 "交付物"
   need_file "docs/stage6-graduation.md"
   need_file "acceptance/stage6-验收.md"
+  need_file "acceptance/stage6-验收-已填.md"
   need_file "acceptance/stage6-答案.md"
   need_file "tools/quote.py"
 

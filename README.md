@@ -127,14 +127,14 @@ python3 tools/quote.py
 # 追加三条优化杠杆测算（含一条是反证：全量极速高清净亏）
 python3 tools/quote.py --opt
 
-# 阶段六自动校验（33 项）
+# 阶段六自动校验（34 项）
 bash scripts/verify.sh stage6
 
 # BD-rate 计算器（同时转码）自检
 python3 tools/mps_bdr.py --a "1200:93.1,1800:95.0,2600:96.2,3600:97.0" \
                           --b "840:93.2,1260:95.1,1820:96.3,2520:97.05"
 
-# 全部六个阶段（159 项）
+# 全部六个阶段（160 项）
 bash scripts/verify.sh all
 ```
 
@@ -203,6 +203,7 @@ av-ops-lab/
 │   ├── stage5-验收.md            # 阶段五验收单（留空，你填）
 │   ├── stage5-答案.md            # 阶段五答案（写完再看）
 │   ├── stage6-验收.md            # 阶段六验收单（留空，你填）
+│   ├── stage6-验收-已填.md        # 阶段六验收单（已填样例，照着填用）
 │   ├── stage6-答案.md            # 阶段六答案（写完再看）
 │   └── 错题本.md                 # 错题登记
 ├── scripts/
