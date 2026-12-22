@@ -370,6 +370,93 @@ stage4() {
 }
 
 # ============================================================
+# 阶段五
+# ============================================================
+stage5() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段五：视频处理 MPS + 云创多媒体\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "docs/stage5-media.md"
+  need_file "acceptance/stage5-验收.md"
+  need_file "acceptance/stage5-答案.md"
+  need_file "tools/mps_bdr.py"
+
+  title 2 "手册内容抽查"
+  local kw5
+  for kw5 in "极速高清" "BD-rate" "播单型" "通用型" "资源包" "视频增强" "PGM"; do
+    if grep -q "${kw5}" "docs/stage5-media.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw5}」"
+    else
+      bad "手册缺关键词「${kw5}」"
+    fi
+  done
+
+  title 3 "公式自检"
+  local v5
+
+  v5=$(pyval "0.099 - 0.0325")
+  near "720P 极速高清与普通转码差价(元)" "${v5}" "0.0665" "0.0001"
+
+  v5=$(pyval "450 / 8 * 60 / 1000")
+  near "450kbps 差值 60 秒省下流量(MB)" "${v5}" "3.375" "0.01"
+
+  v5=$(pyval "450 / 8 * 60 / 1000 / 1000 * 0.26")
+  near "单次播放省下的钱(元)" "${v5}" "0.0008775" "0.00001"
+
+  v5=$(pyval "0.0665 / (450 / 8 * 60 / 1000 / 1000 * 0.26)")
+  near "极速高清回本次数(次)" "${v5}" "76" "1"
+
+  v5=$(pyval "0.2 + 0.063")
+  near "1080P 增强+转码总费用(元)" "${v5}" "0.263" "0.001"
+
+  v5=$(pyval "0.331 * 120 * 30")
+  near "导播台720P通用型 120分钟/天 月费(元)" "${v5}" "1191.6" "0.5"
+
+  v5=$(pyval "1450 - 0.331 * 120 * 30")
+  near "买30天包比按量多花的钱(元)" "${v5}" "258.4" "0.5"
+
+  v5=$(pyval "1450 / 0.331 / 60 / 30")
+  near "30天包回本线(小时/天)" "${v5}" "2.44" "0.02"
+
+  v5=$(pyval "0.1 * 3.25 * 60")
+  near "虚拟背景60分钟费用(元)" "${v5}" "19.5" "0.1"
+
+  v5=$(pyval "90 * 15")
+  near "转推第三方15Mbps月费(元)" "${v5}" "1350" "1"
+
+  title 4 "BD-rate 工具自检"
+  local r5
+
+  r5=$(python3 tools/mps_bdr.py --a "1200:93.1,1800:95.0,2600:96.2,3600:97.0" \
+        --b "1200:93.1,1800:95.0,2600:96.2,3600:97.0" 2>/dev/null | grep -c "BD-rate：0.0%")
+  if [ "${r5}" = "1" ]; then
+    ok "相同曲线 → BD-rate 0.0%"
+  else
+    bad "相同曲线未输出 0.0%（实际 ${r5}）"
+  fi
+
+  r5=$(python3 tools/mps_bdr.py --a "1200:93.1,1800:95.0,2600:96.2,3600:97.0" \
+        --b "840:93.1,1260:95.0,1820:96.2,2520:97.0" 2>/dev/null | grep -c "BD-rate：-30.0%")
+  if [ "${r5}" = "1" ]; then
+    ok "码率 ×0.7 → BD-rate -30.0%"
+  else
+    bad "码率 ×0.7 未输出 -30.0%（实际 ${r5}）"
+  fi
+
+  title 5 "验收单结构"
+  local grp5
+  for grp5 in "A 组" "B 组" "C 组"; do
+    if grep -q "${grp5}" "acceptance/stage5-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp5}」"
+    else
+      bad "验收单缺「${grp5}」"
+    fi
+  done
+}
+
+# ============================================================
 # 主流程
 # ============================================================
 TARGET="${1:-stage1}"
@@ -387,14 +474,18 @@ case "${TARGET}" in
   stage4)
     stage4
     ;;
+  stage5)
+    stage5
+    ;;
   all)
     stage1
     stage2
     stage3
     stage4
+    stage5
     ;;
   *)
-    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|stage4|all]\n' "${TARGET}"
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|stage4|stage5|all]\n' "${TARGET}"
     exit 1
     ;;
 esac
