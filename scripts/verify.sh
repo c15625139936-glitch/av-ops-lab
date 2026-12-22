@@ -7,6 +7,8 @@
 #   bash scripts/verify.sh stage2
 #   bash scripts/verify.sh stage3
 #   bash scripts/verify.sh stage4
+#   bash scripts/verify.sh stage5
+#   bash scripts/verify.sh stage6
 #   bash scripts/verify.sh all
 #
 # 兼容性：必须能在 macOS 自带 bash 3.2.57 下运行。
@@ -456,6 +458,122 @@ stage5() {
   done
 }
 
+
+# ============================================================
+# 阶段六：毕业方案（综合报价单 + 全模块模拟考）
+# ============================================================
+stage6() {
+  printf '\n══════════════════════════════════════════════════════\n'
+  printf '\033[1m  阶段六：毕业方案（综合报价单 + 模拟考）\033[0m\n'
+  printf '══════════════════════════════════════════════════════\n'
+
+  title 1 "交付物"
+  need_file "docs/stage6-graduation.md"
+  need_file "acceptance/stage6-验收.md"
+  need_file "acceptance/stage6-答案.md"
+  need_file "tools/quote.py"
+
+  title 2 "手册内容抽查"
+  local kw6
+  for kw6 in "四栏" "分发占比" "回本线" "BD-rate" "风险条款" "模拟考" "50.8"; do
+    if grep -q "${kw6}" "docs/stage6-graduation.md" 2>/dev/null; then
+      ok "手册覆盖关键词「${kw6}」"
+    else
+      bad "手册缺关键词「${kw6}」"
+    fi
+  done
+
+  title 3 "报价单自检（tools/quote.py）"
+  local q6 total6 proc6 stor6 deliv6 share6
+  q6=$(python3 tools/quote.py 2>/dev/null)
+  if [ -n "${q6}" ]; then
+    ok "python3 tools/quote.py 正常退出"
+  else
+    bad "python3 tools/quote.py 无法运行"
+  fi
+
+  total6=$(printf '%s\n' "${q6}" | grep '合计（元/月）' | awk '{print $NF}')
+  near "报价单合计(元/月)" "${total6:-0}" "56771.94" "0.02"
+
+  proc6=$(printf '%s\n' "${q6}" | grep '合计（元/月）' | awk '{print $(NF-3)}')
+  near "处理（生产侧）合计(元/月)" "${proc6:-0}" "27626.00" "0.02"
+
+  stor6=$(printf '%s\n' "${q6}" | grep '合计（元/月）' | awk '{print $(NF-2)}')
+  near "存储合计(元/月)" "${stor6:-0}" "295.84" "0.02"
+
+  deliv6=$(printf '%s\n' "${q6}" | grep '合计（元/月）' | awk '{print $(NF-1)}')
+  near "分发合计(元/月)" "${deliv6:-0}" "28850.10" "0.02"
+
+  share6=$(printf '%s\n' "${q6}" | grep '分发占比' | awk '{print $2}' | tr -d '%')
+  near "分发占比(%)" "${share6:-0}" "50.8" "0.1"
+
+  # 与 avcalc 四场景合计必须完全一致（两套算法不能对不上）
+  local ac6
+  ac6=$(python3 tools/avcalc.py 2>/dev/null | grep '四个场景合计' | awk '{print $NF}')
+  near "与 avcalc 合计一致性校验" "${ac6:-0}" "${total6:-0}" "0.001"
+
+  title 4 "优化杠杆自检（--opt）"
+  local o6
+  o6=$(python3 tools/quote.py --opt 2>/dev/null)
+  if printf '%s' "${o6}" | grep -q '省 571.29 元/月'; then
+    ok "杠杆 1（播放档降到 1.2Mbps）省 571.29"
+  else
+    bad "杠杆 1 未输出 571.29"
+  fi
+  if printf '%s' "${o6}" | grep -q '省分发 6855.47 元/月'; then
+    ok "杠杆 2（直播码率降到 1.5Mbps）省 6855.47"
+  else
+    bad "杠杆 2 未输出 6855.47"
+  fi
+  if printf '%s' "${o6}" | grep -q '净效果 -1673.06 元/月'; then
+    ok "杠杆 3（UGC 全量极速高清）净亏 1673.06"
+  else
+    bad "杠杆 3 未输出 -1673.06"
+  fi
+  if printf '%s' "${o6}" | grep -q '合计可省 7426.76 元/月'; then
+    ok "杠杆 1+2 合计省 7426.76"
+  else
+    bad "杠杆 1+2 合计未输出 7426.76"
+  fi
+
+  title 5 "公式自检"
+  local v6
+
+  v6=$(pyval "28850.10 / 56771.94 * 100")
+  near "分发占比(%)" "${v6}" "50.815" "0.01"
+
+  v6=$(pyval "2000 * 0.63 * 30")
+  near "直播按带宽月费(元)" "${v6}" "37800" "0.5"
+
+  v6=$(pyval "120 * 3600 * 2000 / 8 / 1024 * 0.26")
+  near "直播按流量月费(元)" "${v6}" "27421.875" "1"
+
+  v6=$(pyval "0.65 / (1 / 8 / 1024 * 0.26) / 3600")
+  near "流量/带宽临界点(小时/天，1Mbps 落 0.65 档)" "${v6}" "5.69" "0.02"
+
+  v6=$(pyval "10000 * (0.36 - 0.109)")
+  near "UGC 全量极速高清转码增量(元)" "${v6}" "2510" "0.5"
+
+  v6=$(pyval "56771.94 * 12")
+  near "方案年化(元)" "${v6}" "681263.28" "0.5"
+
+  title 6 "验收单与答案结构"
+  local grp6
+  for grp6 in "A 组" "B 组" "C 组" "模拟考"; do
+    if grep -q "${grp6}" "acceptance/stage6-验收.md" 2>/dev/null; then
+      ok "验收单含「${grp6}」"
+    else
+      bad "验收单缺「${grp6}」"
+    fi
+  done
+
+  if grep -q "口试" "acceptance/stage6-答案.md" 2>/dev/null; then
+    ok "答案版含口试评分"
+  else
+    bad "答案版缺口试评分"
+  fi
+}
+
 # ============================================================
 # 主流程
 # ============================================================
@@ -477,15 +595,19 @@ case "${TARGET}" in
   stage5)
     stage5
     ;;
+  stage6)
+    stage6
+    ;;
   all)
     stage1
     stage2
     stage3
     stage4
     stage5
+    stage6
     ;;
   *)
-    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|stage4|stage5|all]\n' "${TARGET}"
+    printf '未知参数: %s\n用法: bash scripts/verify.sh [stage1|stage2|stage3|stage4|stage5|stage6|all]\n' "${TARGET}"
     exit 1
     ;;
 esac
